@@ -1,49 +1,73 @@
-## Cursor Cruise Control (Chrome Extension)
+## Cursor Auto — Automate your Cursor Background Agents
 
-Automate sequential prompts in the Cursor background agent web UI with a floating control panel: queue prompts, add a global prefix, run overnight with robust completion detection, pause/continue/skip, and more.
+<p align="left">
+  <img alt="status" src="https://img.shields.io/badge/Status-Ready-success?style=for-the-badge"/>
+  <img alt="cursor" src="https://img.shields.io/badge/Cursor-Background%20Agents-6A5ACD?style=for-the-badge"/>
+  <img alt="manifest" src="https://img.shields.io/badge/Chrome-Manifest%20v3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white"/>
+</p>
 
-### Install (Load Unpacked)
-1. Build icons and place in `icons/` (16/32/48/128).
-2. Open Chrome → `chrome://extensions/` → Enable Developer mode.
-3. Click "Load unpacked" and select this folder.
+Make Cursor work for you while you code, sleep… or ship. Cursor Auto orchestrates prompt sequences on your Background Agents — with a clean UI, robust tracking, and zero friction.
 
-### Package for Chrome Web Store
-1. Replace icons under `icons/` (16/32/48/128 PNG) and store assets under `store/`:
-   - `store/icon_128.png`, `store/icon_512.png`, `store/cover_1280x800.png`, `store/promo_440x280.png`
-2. Update `manifest.json` version (semantic versioning). Changelog in `CHANGELOG.md`.
-3. Zip the folder contents (exclude VCS files) and upload to the Chrome Web Store Dashboard.
-4. Include links to `PRIVACY.md` and `LICENSE`. Ensure permissions are minimal and correct.
+<img src="store/example_2.png" alt="Aperçu de l’extension" height="420"/>
 
-### Usage
-1. Open the Cursor background agent page (`https://cursor.com/agents?...`).
-2. The panel appears at top-right. Enter a global prefix and prompts (one per line).
-3. Optional: open Queue to reorder prompts via drag & drop and apply back.
-4. Configure min wait, hard timeout, strict/ultra-strict detection, retries/backoff, and (optionally) Dry Run.
-5. Click Start to run. You can Pause/Continue/Skip, Stop, and Resume after refresh.
+### What you get
 
-### Key Features
-- Robust multi-signal completion detection (submit enabled, spinner gone, new message). Ultra-strict adds sidebar state.
-- MutationObserver-based event detection with minimal polling.
-- Resume after reload, multi-tab lock, retry/backoff, continue-on-error.
-- Debug panel with sensor states.
-- Queue manager (build from text, reorder, apply to text, clear).
-- Prefix presets A/B/C.
-- Execution history (timestamps, durations), export/clear.
-- Panel position persistence.
+<div align="left">
 
-### Advanced Selectors
-In Advanced, you can override:
-- Input, Submit, Chat, Spinner selectors
-- Sidebar "generating" and "idle" selectors
+<details open>
+<summary><b>Card • Prompt orchestration</b></summary>
 
-### Dry Run
-Enable Dry Run to simulate completion without sending messages. Useful to validate detection and UI settings.
+- Prompt queue with instant reordering
+- “Global prefix” applied across the sequence
+- Start/Stop, ETA, animated progress
+</details>
 
-### Permissions
-`activeTab`, `scripting`, `storage`. The script runs on `https://cursor.com/agents*`.
+<details open>
+<summary><b>Card • Existing or new agents</b></summary>
 
-### Notes
-- This extension interacts with the page DOM. If Cursor changes their UI, update selectors in Advanced.
-- For best reliability, use Strict or Ultra-strict when running long sequences.
+- Send follow‑ups to an existing agent
+- Create a new agent from the first prompt
+- Optional “auto PR” when supported
+</details>
 
-# CursorAuto
+<details open>
+<summary><b>Card • Live observability</b></summary>
+
+- Concise “Activity” timeline (actions, statuses, errors)
+- Compact summaries when sections are collapsed (repo, branch, model, status)
+- Adaptive polling with backoff + jitter to respect 429
+</details>
+
+</div>
+
+<img src="store/example_1.png" alt="Queue de prompts et Activity" height="420"/>
+
+### Use with Cursor Background Agents
+
+- Open `cursor.com/agents`
+- Provide your Cursor API key in the extension panel
+- Select repo/branch/model (or keep “Auto”)
+- Drop your prompts and start: the extension sequences and supervises
+
+ 
+
+### Respect for your context
+
+- Works only on `cursor.com/...`
+- API key and preferences are stored locally
+- Uses Cursor’s official API (no DOM hacks)
+
+### Compatibility
+
+- Chrome/Chromium (Manifest v3)
+- Cursor account with Background Agents + API key
+
+—
+
+<p align="left">
+  <a href="https://buymeacoffee.com/alzok" target="_blank" rel="noopener">
+    <img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-donate-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"/>
+  </a>
+</p>
+
+Made with ❤️ to supercharge Cursor Background Agents.
