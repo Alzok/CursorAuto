@@ -27,7 +27,6 @@ Make Cursor work for you while you code, sleep… or ship. Cursor Auto orchestra
 
 - Send follow‑ups to an existing agent
 - Create a new agent from the first prompt
-- Optional “auto PR” when supported
 </details>
 
 <details open>
@@ -56,6 +55,16 @@ Make Cursor work for you while you code, sleep… or ship. Cursor Auto orchestra
 - Works only on `cursor.com/...`
 - API key and preferences are stored locally
 - Uses Cursor’s official API (no DOM hacks)
+
+### Build & Packaging
+
+- Chrome extension: run `npm run -w apps/chrome-extension build` to generate `apps/chrome-extension/dist/`, then `npm run -w apps/chrome-extension zip` to create a release zip.
+- Note: the legacy `dist/` at the repo root is obsolete; use `apps/chrome-extension/dist/` going forward.
+
+Permissions (Chrome):
+- `storage` (persist minimal settings)
+- Host permissions: `https://cursor.com/*`, `https://*.cursor.com/*`
+No network calls are made except to Cursor’s official API when API mode is used.
 
 ### Compatibility
 

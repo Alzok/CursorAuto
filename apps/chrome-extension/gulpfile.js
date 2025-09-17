@@ -30,6 +30,28 @@ function copy() {
     .pipe(dest(DIST_DIR));
 }
 
+// Ensure LICENSE is present in dist even if not present locally (copy from repo root)
+function ensureLicense(done) {
+  try {
+    const local = path.resolve('LICENSE');
+    const root = path.resolve('..', 'LICENSE');
+    const out = path.resolve(DIST_DIR, 'LICENSE');
+    let srcPath = null;
+    if (fs.existsSync(local)) srcPath = local; else if (fs.existsSync(root)) srcPath = root;
+    if (srcPath) {
+      fs.mkdirSync(DIST_DIR, { recursive: true });
+      fs.copyFileSync(srcPath, out);
+      const color = (s) => (chalk && chalk.green ? chalk.green(s) : s);
+      console.log(color(`LICENSE copied from ${srcPath} -> ${out}`));
+    } else {
+      console.warn('LICENSE not found in app or repo root; skipping copy');
+    }
+  } catch (e) {
+    console.warn('ensureLicense error:', e?.message || e);
+  }
+  done();
+}
+
 function syncManifestVersion() {
   // keep manifest.json version in sync with package.json version
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
@@ -56,7 +78,7 @@ function packZip() {
     .pipe(dest(RELEASES_DIR));
 }
 
-const build = series(clean, copy, syncManifestVersion);
+const build = series(clean, copy, ensureLicense, syncManifestVersion);
 const zipTask = series(build, packZip);
 const release = series(bumpVersion, syncManifestVersion, build, packZip);
 
@@ -67,3 +89,4 @@ exports.sync = syncManifestVersion;
 exports.build = build;
 exports.zip = zipTask;
 exports.release = release;
+exports.ensureLicense = ensureLicense;

@@ -61,7 +61,6 @@
     apiRepo: 'ccc.api.repo',
     apiRef: 'ccc.api.ref',
     apiModel: 'ccc.api.model',
-    apiAutoPr: 'ccc.api.autoPr',
     apiReposCache: 'ccc.api.repos.cache'
   };
 
@@ -78,6 +77,7 @@
   let lastAgentName = '';
   let lastAgentStatus = '';
   let lastAgentProject = '';
+  let lastAgentInstructions = '';
 
   // Storage helpers: prefer chrome.storage.sync/local when available, fallback to localStorage
   let chromeStorageHealthy = true;
@@ -88,7 +88,6 @@
     } catch {
       return false;
     }
-    updateHeadSummaries(root);
   }
   const storage = {
     async getSync(keysWithDefaults) {
@@ -284,6 +283,7 @@
         try { trimTimeline(root, tl); } catch {}
       }
       try { caLog('activity', { text, cls, ts: Date.now() }); } catch {}
+      refreshHeaderSummary(root);
     } catch {}
   }
 
@@ -303,6 +303,61 @@
         }
         tl.removeChild(victim);
       }
+      refreshHeaderSummary(root);
+    } catch {}
+  }
+
+  function getTimelineTone(li) {
+    try {
+      if (!li || !li.classList) return 'info';
+      const cls = li.classList;
+      if (cls.contains('tl-error')) return 'error';
+      if (cls.contains('tl-success')) return 'success';
+      if (cls.contains('tl-warning') || cls.contains('tl-wait') || cls.contains('tl-stop')) return 'warn';
+      if (cls.contains('tl-run')) return 'run';
+      if (cls.contains('tl-agent')) return 'agent';
+      if (cls.contains('tl-info') || cls.contains('tl-api') || cls.contains('tl-model') || cls.contains('tl-repo') || cls.contains('tl-pr') || cls.contains('tl-action')) return 'info';
+      return 'info';
+    } catch {
+      return 'info';
+    }
+  }
+
+  function refreshHeaderSummary(root) {
+    try {
+      const panel = root?.querySelector('.ccc-panel');
+      const isMinimized = !!(panel && panel.classList && panel.classList.contains('ccc-minimized'));
+      const sum = root?.querySelector('.ccc-header-summary');
+      if (!sum) return;
+      const inline = root?.querySelector('.ccc-header-inline-summary');
+      const inlineHtml = (inline && inline.innerHTML) ? inline.innerHTML.trim() : '';
+
+      if (isMinimized) {
+        if (inlineHtml) {
+          sum.innerHTML = inlineHtml;
+          sum.dataset.tone = '';
+          sum.removeAttribute('title');
+          sum.classList.add('has-text');
+          sum.setAttribute('aria-hidden', 'false');
+          return;
+        }
+        const statusText = (root.querySelector('.ccc-status')?.textContent || '').trim();
+        if (statusText) {
+          sum.textContent = statusText;
+          sum.dataset.tone = 'status';
+          sum.classList.add('has-text');
+          sum.setAttribute('aria-hidden', 'false');
+          return;
+        }
+      }
+
+      sum.innerHTML = '';
+      sum.dataset.tone = '';
+      sum.removeAttribute('title');
+      sum.classList.remove('has-text');
+      sum.setAttribute('aria-hidden', 'true');
+
+      if (inline) inline.setAttribute('aria-hidden', 'true');
     } catch {}
   }
   async function setApiKey(value) {
@@ -382,6 +437,15 @@
         startBtn.addEventListener('click', async () => {
           const token = (input.value || '').trim();
           if (!token) {
+            // Guide the user: blink the GET YOUR API KEY button, then highlight the input
+            try {
+              const link = root.querySelector('.ccc-api-key-link');
+              if (link) {
+                link.classList.add('ccc-blink');
+                setTimeout(() => { try { link.classList.remove('ccc-blink'); } catch {} }, 1200);
+              }
+              setTimeout(() => { try { highlightEl(input); } catch {} }, 1200);
+            } catch {}
             if (msg) msg.textContent = 'Please enter an API key.';
             logActivity(root, 'Onboarding: empty API key', 'tl-error');
             return;
@@ -419,12 +483,12 @@
     const repoSel = root.querySelector('.ccc-api-repo');
     const refInput = root.querySelector('.ccc-api-ref');
     const modelSel = root.querySelector('.ccc-api-model');
-    const autoPrCb = root.querySelector('.ccc-api-autopr');
     const refreshBtn = root.querySelector('.ccc-api-refresh, .ccc-api-refresh-icon');
     const moreBtn = null;
-    const stopAllBtn = null;
+    const stopAllBtn = root.querySelector('.ccc-agents-stopall, .ccc-agents-stopall-icon');
     const agentsRefresh = root.querySelector('.ccc-agents-refresh, .ccc-agents-refresh-icon');
     const agentsList = root.querySelector('.ccc-agents-list');
+    const agentsLoadMore = root.querySelector('.ccc-agents-load-more');
     const agentDetail = root.querySelector('.ccc-agent-detail');
     const followupBtn = null;
     const followupInput = null;
@@ -456,10 +520,8 @@
     const savedRepo = await storage.getLocal(STORAGE_KEYS.apiRepo);
     const savedRef = await storage.getLocal(STORAGE_KEYS.apiRef);
     const savedModel = await storage.getLocal(STORAGE_KEYS.apiModel);
-    const savedAuto = await storage.getLocal(STORAGE_KEYS.apiAutoPr);
     // Agent mode defaults to 'existing'
     if (refInput && typeof savedRef === 'string') refInput.value = savedRef;
-    if (autoPrCb) autoPrCb.checked = String(savedAuto) === 'true';
     if (agentSwitch) agentSwitch.checked = false; // default to use existing
 
     // Show /v0/me info when available
@@ -614,7 +676,6 @@
     if (repoSel) repoSel.addEventListener('change', () => { storage.setLocal(STORAGE_KEYS.apiRepo, repoSel.value || ''); try { logActivity(root, `Repo changed → ${repoSel.value || ''}`, 'tl-repo'); caLog('apiopt:repo', { value: repoSel.value || '' }); updateHeadSummaries(root); } catch {} });
     if (modelSel) modelSel.addEventListener('change', () => { storage.setLocal(STORAGE_KEYS.apiModel, modelSel.value || ''); try { logActivity(root, `Model changed → ${modelSel.value || 'Auto'}`, 'tl-model'); caLog('apiopt:model', { value: modelSel.value || '' }); updateHeadSummaries(root); } catch {} });
     if (refInput) refInput.addEventListener('input', () => { storage.setLocal(STORAGE_KEYS.apiRef, refInput.value || ''); try { caLog('apiopt:ref', { value: refInput.value || '' }); updateHeadSummaries(root); } catch {} });
-    if (autoPrCb) autoPrCb.addEventListener('change', () => { storage.setLocal(STORAGE_KEYS.apiAutoPr, String(!!autoPrCb.checked)); try { logActivity(root, `Auto PR → ${autoPrCb.checked ? 'on' : 'off'}`, 'tl-pr'); caLog('apiopt:autoPr', { value: !!autoPrCb.checked }); updateHeadSummaries(root); } catch {} });
     if (refreshBtn) refreshBtn.addEventListener('click', async () => {
       if (msg) msg.textContent = 'Refreshing options…';
       if (mainMsg) mainMsg.textContent = 'Refreshing options…';
@@ -627,12 +688,50 @@
       if (agentsList) agentsList.style.display = showList ? '' : 'none';
       if (agentsRefresh) agentsRefresh.style.display = showList ? '' : 'none';
       try { updateHeadSummaries(root); } catch {}
+      try { recomputeButtons(root); } catch {}
     }
     if (agentSwitch) agentSwitch.addEventListener('change', toggleAgentModeUI);
     toggleAgentModeUI();
 
     let agentsNextCursor = null;
     let agentsData = [];
+
+    async function syncAgentContextIfNeeded() {
+      try {
+        if (!selectedAgentId) return;
+        const agentSwitchEl = root.querySelector('.ccc-agent-switch');
+        if (agentSwitchEl && agentSwitchEl.checked) return; // create mode handles context separately
+        const token = await getApiKey();
+        if (!token) return;
+        const desired = (root.querySelector('.ccc-global')?.value || '').trim();
+        const detail = await cursorApi(`/v0/agents/${selectedAgentId}`, { token });
+        const current = String(detail?.instructions || '');
+        if (desired === current) {
+          lastAgentInstructions = current;
+          return;
+        }
+        await cursorApi(`/v0/agents/${selectedAgentId}`, { method: 'PATCH', token, body: { instructions: desired } });
+        lastAgentInstructions = desired;
+        logActivity(root, 'Agent context updated', 'tl-agent');
+        try { updateHeadSummaries(root); } catch {}
+      } catch (e) {
+        logActivity(root, `Context update failed: ${e?.message || e}`, 'tl-error');
+      }
+    }
+
+    let contextSyncTimer = null;
+    function scheduleContextSync() {
+      if (!selectedAgentId) return;
+      if (contextSyncTimer) clearTimeout(contextSyncTimer);
+      contextSyncTimer = setTimeout(() => { syncAgentContextIfNeeded().catch(() => {}); }, 800);
+    }
+
+    const globalInput = root.querySelector('.ccc-global');
+    if (globalInput) {
+      globalInput.addEventListener('input', scheduleContextSync);
+      globalInput.addEventListener('change', scheduleContextSync);
+    }
+
     function renderAgents() {
       if (!agentsList) return;
       let arr = agentsData.slice();
@@ -661,6 +760,7 @@
           try {
             selectedAgentId = id;
             try { updateHeadSummaries(root); } catch {}
+            scheduleContextSync();
             const projSel = a?.source?.repository ? ` [${getRepoTail(a.source.repository)}]` : '';
             logActivity(root, `Agent selected → ${name}${projSel}`, 'tl-action');
             try { caLog('agent:selected', { id, name, status: stt }); } catch {}
@@ -694,10 +794,10 @@
         try { caLog('agents:list:start', { append }); } catch {}
         const qs = new URLSearchParams();
         qs.set('limit', '20');
-        // no pagination controls; always first page
+        if (append && agentsNextCursor) qs.set('cursor', String(agentsNextCursor));
         const data = await cursorApi(`/v0/agents?${qs.toString()}`, { token });
         const items = Array.isArray(data?.agents) ? data.agents : (Array.isArray(data) ? data : []);
-        agentsNextCursor = null;
+        agentsNextCursor = data?.nextCursor || null;
         agentsData = append ? agentsData.concat(items) : items.slice();
         renderAgents();
         const running = agentsData.filter(a => String(a?.status||'') === 'RUNNING').length;
@@ -709,9 +809,13 @@
         if (mainMsg) mainMsg.textContent = t;
         logActivity(root, t, 'tl-error');
         try { caWarn('agents:list:error', { error: e?.message || String(e) }); } catch {}
-      } finally { agSpin(false); }
+      } finally { 
+        agSpin(false);
+        try { if (agentsLoadMore) agentsLoadMore.style.display = agentsNextCursor ? '' : 'none'; } catch {}
+      }
     }
     if (agentsRefresh) agentsRefresh.addEventListener('click', () => listAgents(false));
+    if (agentsLoadMore) agentsLoadMore.addEventListener('click', () => listAgents(true));
     if (stopAllBtn) stopAllBtn.addEventListener('click', async () => {
       try {
         if (!confirm('Delete all RUNNING agents? This cannot be undone.')) return;
@@ -755,11 +859,9 @@
         const repository = repoSel && repoSel.value ? String(repoSel.value) : '';
         const ref = refInput && refInput.value ? String(refInput.value) : 'main';
         const model = modelSel && modelSel.value ? String(modelSel.value) : undefined;
-        const autoCreatePr = !!(autoPrCb && autoPrCb.checked);
         const body = {
           name: `CursorAuto – ${new Date().toLocaleString()}`,
           source: repository ? { repository, ref } : undefined,
-          target: { autoCreatePr },
           model
         };
         let created;
@@ -778,42 +880,7 @@
     });
   }
 
-  // Default selectors and current overrides
-  const DEFAULT_SELECTORS = {
-    inputSelector: 'div[contenteditable="true"][role="textbox"][data-lexical-editor="true"]',
-    submitSelector: '#bg-composer-submit-btn',
-    chatSelector: '[aria-live="polite"],[aria-live="assertive"]',
-    spinnerSelector: '.codicon-loading, .codicon-tree-item-loading, [aria-busy="true"], .animate-spin, .loading, [data-state="loading"]',
-    sidebarGeneratingSelector: '',
-    sidebarIdleSelector: ''
-  };
-  let currentSelectors = { ...DEFAULT_SELECTORS };
-
-  // Visibility and spinner helpers, scoped to relevant containers
-  function isVisible(element) {
-    try {
-      if (!element) return false;
-      const style = window.getComputedStyle(element);
-      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity || '1') === 0) return false;
-      const rect = element.getBoundingClientRect();
-      return (rect.width > 0 || rect.height > 0);
-    } catch {
-      return !!element;
-    }
-  }
-
-  function findVisibleSpinner(scopeNode) {
-    try {
-      const scope = scopeNode || document;
-      const selector = currentSelectors.spinnerSelector && currentSelectors.spinnerSelector.trim()
-        ? currentSelectors.spinnerSelector
-        : '.codicon-loading, .codicon-tree-item-loading, [aria-busy="true"], .animate-spin, .loading, [data-state="loading"]';
-      const candidates = Array.from(scope.querySelectorAll(selector));
-      return candidates.find(isVisible) || null;
-    } catch {
-      return null;
-    }
-  }
+  // Legacy DOM helpers removed (API-only mode)
 
   // Route and gating detection
   function isOnAgentsPage() {
@@ -990,37 +1057,99 @@
       return parts[parts.length - 1] || String(url || '');
     }
   }
+
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[c] || c));
+  }
+
   function updateHeadSummaries(root) {
     try {
+      const inline = root.querySelector('.ccc-header-inline-summary');
+      const inlineParts = [];
+
       // API summary
       const apiSum = root.querySelector('.ccc-head-summary-api');
-      if (apiSum) {
+      if (apiSum || inline) {
         const repoSel = root.querySelector('.ccc-api-repo');
         const refInput = root.querySelector('.ccc-api-ref');
         const modelSel = root.querySelector('.ccc-api-model');
-        const tail = repoSel && repoSel.value ? getRepoTail(repoSel.value) : '';
-        const ref = (refInput && refInput.value) ? String(refInput.value) : 'main';
-        const model = (modelSel && modelSel.value) ? String(modelSel.value) : 'Auto';
-        apiSum.innerHTML = `${tail ? `<span>${tail}</span>` : ''} <span class="ccc-badge model">${model}</span> <span class="ccc-badge branch">${ref}</span>`;
+        const repoRaw = repoSel && repoSel.value ? String(repoSel.value).trim() : '';
+        const tail = repoRaw ? getRepoTail(repoRaw) : '';
+        const ref = (refInput && refInput.value) ? String(refInput.value).trim() || 'main' : 'main';
+        const model = (modelSel && modelSel.value) ? String(modelSel.value).trim() || 'Auto' : 'Auto';
+        if (apiSum) {
+          apiSum.innerHTML = `${tail ? `<span>${escapeHtml(tail)}</span>` : ''} <span class="ccc-badge model">${escapeHtml(model)}</span> <span class="ccc-badge branch">${escapeHtml(ref)}</span>`;
+        }
+        if (inline) {
+          if (tail) inlineParts.push(`<span class="ccc-badge branch" title="${escapeHtml(repoRaw)}">${escapeHtml(tail)}</span>`);
+          inlineParts.push(`<span class="ccc-badge model">${escapeHtml(model)}</span>`);
+          inlineParts.push(`<span class="ccc-badge branch">${escapeHtml(ref)}</span>`);
+        }
       }
       // Agents summary
       const agSum = root.querySelector('.ccc-head-summary-agents');
-      if (agSum) {
+      if (agSum || inline) {
         const agentSwitch = root.querySelector('.ccc-agent-switch');
         const createMode = !!(agentSwitch && agentSwitch.checked);
-        if (createMode) {
-          agSum.innerHTML = `<span>Create new agent</span>`;
-        } else {
-          const name = lastAgentName || (selectedAgentId ? String(selectedAgentId) : '');
-          const short = name && name.length > 28 ? name.slice(0, 28) + '…' : name;
-          let statusCls = 'status-ok';
-          if (/CREATING|RUNNING|QUEUED|PENDING/i.test(lastAgentStatus)) statusCls = 'status-warn';
-          if (/ERROR|FAILED|EXPIRED/i.test(lastAgentStatus)) statusCls = 'status-err';
-          const st = lastAgentStatus || (selectedAgentId ? 'SELECTED' : '');
-          const proj = lastAgentProject ? `<span class="ccc-badge branch">${getRepoTail(lastAgentProject)}</span>` : '';
-          agSum.innerHTML = `${short ? `<span>${short}</span>` : ''} ${proj} ${st ? `<span class=\"ccc-badge ${statusCls}\">${st}</span>` : ''}`;
+        if (agSum) {
+          if (createMode) {
+            agSum.innerHTML = `<span>Create new agent</span>`;
+          } else {
+            const name = lastAgentName || (selectedAgentId ? String(selectedAgentId) : '');
+            const short = name && name.length > 28 ? `${name.slice(0, 28)}…` : name;
+            let statusCls = 'status-ok';
+            if (/CREATING|RUNNING|QUEUED|PENDING/i.test(lastAgentStatus)) statusCls = 'status-warn';
+            if (/ERROR|FAILED|EXPIRED/i.test(lastAgentStatus)) statusCls = 'status-err';
+            const st = lastAgentStatus || (selectedAgentId ? 'SELECTED' : '');
+            const proj = lastAgentProject ? `<span class="ccc-badge branch">${escapeHtml(getRepoTail(lastAgentProject))}</span>` : '';
+            const ctx = lastAgentInstructions && lastAgentInstructions.trim() ? `<span class="ccc-badge model">Context</span>` : '';
+            agSum.innerHTML = `${short ? `<span>${escapeHtml(short)}</span>` : ''} ${proj} ${ctx} ${st ? `<span class=\"ccc-badge ${statusCls}\">${escapeHtml(st)}</span>` : ''}`;
+          }
+        }
+        if (inline) {
+          if (createMode) {
+            inlineParts.push('<span class="ccc-badge status-alert">Create new agent</span>');
+          } else {
+            const name = lastAgentName || (selectedAgentId ? String(selectedAgentId) : '');
+            const short = name && name.length > 32 ? `${escapeHtml(name.slice(0, 31))}…` : escapeHtml(name);
+            let statusCls = 'status-ok';
+            if (/CREATING|RUNNING|QUEUED|PENDING/i.test(lastAgentStatus)) statusCls = 'status-alert';
+            if (/ERROR|FAILED|EXPIRED/i.test(lastAgentStatus)) statusCls = 'status-err';
+            const st = lastAgentStatus || (selectedAgentId ? 'SELECTED' : '');
+            if (short) inlineParts.push(`<span class="ccc-badge agent">${short}</span>`);
+            if (lastAgentProject) inlineParts.push(`<span class="ccc-badge branch">${escapeHtml(getRepoTail(lastAgentProject))}</span>`);
+            if (lastAgentInstructions && lastAgentInstructions.trim()) inlineParts.push('<span class="ccc-badge model">Context</span>');
+            if (st) inlineParts.push(`<span class="ccc-badge ${statusCls}">${escapeHtml(st)}</span>`);
+          }
         }
       }
+
+      if (inline) {
+        const stateText = (root.querySelector('.ccc-state')?.textContent || '').trim();
+        const statusText = stateText || (root.querySelector('.ccc-status')?.textContent || '').trim();
+        if (statusText) {
+          const lower = statusText.toLowerCase();
+          let tone = 'status-info';
+          if (/(error|fail|failed)/.test(lower)) tone = 'status-err';
+          else if (/(stop|stopped|blocked)/.test(lower)) tone = 'status-alert';
+          else if (/(running|working|starting|creating)/.test(lower)) tone = 'status-alert';
+          else if (/(finished|done|idle|not started)/.test(lower)) tone = 'status-ok';
+          inlineParts.push(`<span class="ccc-badge ${tone}">${escapeHtml(statusText)}</span>`);
+        }
+
+        const inlineHtml = inlineParts.filter(Boolean).join(' ');
+        inline.innerHTML = inlineHtml;
+        inline.classList.toggle('has-text', !!inlineHtml);
+        inline.setAttribute('aria-hidden', 'true');
+      }
+
+      refreshHeaderSummary(root);
     } catch {}
   }
 
@@ -1070,57 +1199,7 @@
     };
   }
 
-  // Heuristics to find essential DOM nodes. Use configurable selectors with fallbacks.
-  function findComposerElements() {
-    let input = null;
-    let submit = null;
-    let chatArea = null;
-    // Support the first prompt on the "New Agent" page that uses a fullscreen input wrapper
-    try {
-      const fs = document.querySelector('[data-fullscreen-input="true"]');
-      if (fs) {
-        try {
-          input = fs.querySelector('div[contenteditable="true"][role="textbox"][data-lexical-editor="true"]') || fs.querySelector('div[contenteditable="true"][role="textbox"]');
-        } catch {}
-        try {
-          submit = fs.querySelector('#bg-composer-submit-btn') || document.querySelector('#bg-composer-submit-btn') || fs.querySelector('button[aria-label*="submit" i], button[aria-label*="send" i]');
-        } catch {}
-      }
-    } catch {}
-    // Inputs: try multiple selectors and pick the last visible (bottom-most)
-    try { input = input || document.querySelector(currentSelectors.inputSelector); } catch {}
-    const inputCandidates = [];
-    try { inputCandidates.push(...document.querySelectorAll('div[contenteditable="true"][role="textbox"][data-lexical-editor="true"]')); } catch {}
-    try { inputCandidates.push(...document.querySelectorAll('div[contenteditable="true"][role="textbox"]')); } catch {}
-    try { inputCandidates.push(...document.querySelectorAll('[contenteditable="true"][role="textbox"]')); } catch {}
-    try { inputCandidates.push(...document.querySelectorAll('[data-lexical-editor="true"] div[contenteditable="true"]')); } catch {}
-    const visInputs = inputCandidates.filter(isVisible);
-    if (visInputs.length) input = visInputs[visInputs.length - 1];
-
-    // Submits: by id, aria, textual icons, or sibling of input
-    try { submit = submit || document.querySelector(currentSelectors.submitSelector); } catch {}
-    if (!submit) {
-      const candidateButtons = Array.from(document.querySelectorAll('button'));
-      submit = candidateButtons.find((b) => b.id?.includes('composer') || b.ariaLabel?.match(/send|submit/i) || /send|submit/i.test((b.textContent||'')));
-      if (!submit && input) {
-        submit = input.closest('div')?.querySelector('button');
-      }
-    }
-    try { chatArea = document.querySelector(currentSelectors.chatSelector); } catch {}
-    if (!chatArea) {
-      chatArea = document.querySelector('main [data-radix-scroll-area-viewport], main');
-    }
-    const summary = {
-      inputFound: !!input,
-      submitFound: !!submit,
-      chatFound: !!chatArea,
-      inputSelector: currentSelectors.inputSelector,
-      submitSelector: currentSelectors.submitSelector,
-      chatSelector: currentSelectors.chatSelector
-    };
-    caLog('findComposerElements', summary);
-    return { input, submit, chatArea };
-  }
+  // Legacy DOM composer detection removed
 
   // Panel position helpers
   function clampToViewport(left, top, width, height, margin = 8) {
@@ -1162,113 +1241,9 @@
     } catch {}
   }
 
-  function insertTextIntoContentEditable(el, text) {
-    caLog('insertText:start', { length: text?.length || 0 });
-    try { el.focus(); } catch {}
-    const selection = window.getSelection?.();
-    const setCaretEnd = () => {
-      try {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        range.collapse(false);
-        if (selection) {
-          selection.removeAllRanges();
-          selection.addRange(range);
-        }
-      } catch {}
-    };
-    setCaretEnd();
+  // Legacy text insertion removed
 
-    const beforeLen = (el.textContent || '').length;
-    let afterLen = beforeLen;
-    let applied = false;
-
-    // Strategy A: execCommand insertText after clearing
-    try {
-      el.innerHTML = '';
-      const ok = document.execCommand('insertText', false, text);
-      afterLen = (el.textContent || '').length;
-      applied = ok && afterLen > 0;
-      caLog('insertText:execCommand', { ok, afterLen });
-    } catch (e) { caWarn('insertText:execCommand error', e); }
-
-    // Strategy B: beforeinput/input events
-    if (!applied) {
-      try {
-        el.innerHTML = '';
-        const ev = new InputEvent('beforeinput', { inputType: 'insertText', data: text, bubbles: true, cancelable: true });
-        el.dispatchEvent(ev);
-        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        afterLen = (el.textContent || '').length;
-        applied = afterLen > 0;
-        caLog('insertText:beforeinput', { afterLen });
-      } catch (e) { caWarn('insertText:beforeinput error', e); }
-    }
-
-    // Strategy C: synthetic paste event
-    if (!applied) {
-      try {
-        el.innerHTML = '';
-        const dt = new DataTransfer();
-        dt.setData('text/plain', text);
-        const pe = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
-        Object.defineProperty(pe, 'clipboardData', { value: dt });
-        el.dispatchEvent(pe);
-        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
-        afterLen = (el.textContent || '').length;
-        applied = afterLen > 0;
-        caLog('insertText:paste', { afterLen });
-      } catch (e) { caWarn('insertText:paste error', e); }
-    }
-
-    // Strategy D: direct textContent set + input
-    if (!applied) {
-      try {
-        el.textContent = text;
-        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        afterLen = (el.textContent || '').length;
-        applied = afterLen > 0;
-        caLog('insertText:textContent', { afterLen });
-      } catch (e) { caWarn('insertText:textContent error', e); }
-    }
-
-    // Strategy E: incremental beforeinput chunks if nothing stuck yet
-    if (!applied && text && text.length > 0) {
-      try {
-        el.innerHTML = '';
-        setCaretEnd();
-        // Insert in chunks (Lexical sometimes rejects huge single payloads)
-        const chunkSize = 256;
-        let pos = 0;
-        let grew = false;
-        while (pos < text.length) {
-          const chunk = text.slice(pos, pos + chunkSize);
-          const ev = new InputEvent('beforeinput', { inputType: 'insertText', data: chunk, bubbles: true, cancelable: true });
-          el.dispatchEvent(ev);
-          el.dispatchEvent(new InputEvent('input', { bubbles: true }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
-          const curLen = (el.textContent || '').length;
-          if (curLen > afterLen) { afterLen = curLen; grew = true; }
-          pos += chunk.length;
-        }
-        applied = grew && afterLen > 0;
-        caLog('insertText:chunked', { afterLen, chunks: Math.ceil((text.length||0)/chunkSize) });
-      } catch (e) { caWarn('insertText:chunked error', e); }
-    }
-
-    setCaretEnd();
-    caLog('insertText:done', { applied, textContentLen: afterLen });
-    return applied;
-  }
-
-  function clickElement(el) {
-    try { caLog('clickElement', { tag: el?.tagName, id: el?.id, classes: el?.className }); } catch {}
-    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    el.click();
-    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-  }
+  // Legacy click helper removed
 
   // Subtle field highlight helper
   function highlightEl(el) {
@@ -1301,6 +1276,7 @@
         .ccc-progress-bar.indeterminate::before{content:'';position:absolute;left:-40%;top:0;width:40%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);animation:ccc-indet 1.2s infinite}
         /* Glow effect (modal and rescue button) */
         .ccc-panel{position:fixed;top:16px;right:16px;max-height:90vh;overflow:visible;background:rgba(23,24,28,0.6);box-shadow:rgba(72,135,202,0.4) 0 0 14px 0px, rgba(255,120,180,0.35) 0 0 16px 0px;display:flex;flex-direction:column;box-sizing:border-box;padding-right:230px;width:787px;transition:width .22s ease, padding-right .22s ease}
+        .ccc-panel.ccc-minimized{padding-right:16px !important}
         .ccc-panel.tl-collapsed{padding-right:44px;width:601px}
         .ccc-rescue{position:fixed;right:18px;bottom:18px;display:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;background:rgba(3,3,3,0.7);border:1px solid rgba(255,255,255,0.08);backdrop-filter:blur(4px);box-shadow:rgba(72,135,202,0.4) 0 0 14px 0px, rgba(255,120,180,0.35) 0 0 18px 0px;z-index:2147483647}
         .ccc-rescue img{width:28px;height:28px}
@@ -1311,6 +1287,20 @@
         .ccc-header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
         .ccc-header > div:last-child{display:flex;align-items:center;gap:6px}
         .ccc-title{display:inline-flex;align-items:center;gap:8px}
+        .ccc-title-text{font-weight:600}
+        .ccc-header-inline-summary{display:none!important;align-items:center;gap:6px;margin-left:12px;font-size:11px;opacity:.88;flex-wrap:wrap}
+        .ccc-header-inline-summary .ccc-badge{margin:0}
+        .ccc-header-summary{display:none;align-items:center;gap:6px;margin-left:6px;font-size:11px;opacity:.85;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3;transition:max-width .22s ease}
+        .ccc-header-summary::before{content:'';flex:0 0 auto;width:7px;height:7px;border-radius:999px;background:rgba(255,255,255,0.35);box-shadow:0 0 6px rgba(255,255,255,0.25)}
+        .ccc-panel.ccc-minimized .ccc-header-summary.has-text{display:inline-flex}
+        .ccc-panel.ccc-minimized .ccc-header-summary{max-width:9999px}
+        .ccc-header-summary[data-tone="success"]::before{background:#4CAF50}
+        .ccc-header-summary[data-tone="error"]::before{background:#EF5350}
+        .ccc-header-summary[data-tone="warn"]::before{background:#FFB74D}
+        .ccc-header-summary[data-tone="run"]::before{background:#64B5F6}
+        .ccc-header-summary[data-tone="agent"]::before{background:#8BC34A}
+        .ccc-header-summary[data-tone="info"]::before{background:#64B5F6}
+        .ccc-header-summary[data-tone="status"]::before{background:#90A4AE}
         .ccc-logo{width:18px;height:18px;cursor:pointer}
         .ccc-reset{text-transform:uppercase}
         .ccc-state{text-transform:uppercase}
@@ -1318,6 +1308,8 @@
         .ccc-sec-actions{display:inline-flex;gap:6px;align-items:center}
         .ccc-sec-icon{background:transparent;border:none;color:#C3CBD4;cursor:pointer;padding:2px 6px;border-radius:.25rem;font-size:12px}
         .ccc-sec-icon:hover{background:rgba(255,255,255,0.06);color:#fff}
+        .ccc-agents-stopall{color:#ff5f5f}
+        .ccc-agents-stopall:hover{background:rgba(255,92,92,0.18);color:#fff}
         .ccc-sec-head{margin-bottom:6px;transition:margin-bottom .2s ease}
         .ccc-sec-body{overflow:visible;transition:max-height .25s ease, opacity .25s ease;max-height:2000px;opacity:1}
         .ccc-onboarding.collapsed .ccc-sec-body{overflow:hidden;max-height:0;opacity:0;pointer-events:none}
@@ -1339,9 +1331,12 @@
         .ccc-add-global{display:flex !important;align-items:center;justify-content:center;width:100% !important;height:36px;margin-top:10px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.06);color:#fff;cursor:pointer;text-transform:uppercase}
         .ccc-add-global:hover{filter:brightness(1.06)}
         /* Prompt list */
-        .ccc-prompt-item{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:start;margin:8px 0}
-        .ccc-prompt-input{width:100%;resize:none;line-height:1.35;max-height:calc(1.35em * 3);overflow-y:auto;border:1px solid rgba(255,255,255,0.12);background:#1B1D20;color:#fff;border-radius:.25rem;padding:6px;font-size:12px}
-        .ccc-prompt-count{width:60px}
+        .ccc-prompt-item{display:grid;grid-template-columns:1fr 80px 80px 40px 40px;gap:6px;align-items:stretch;margin:8px 0}
+        .ccc-prompt-input{width:100%;resize:none;line-height:1.35;overflow-y:hidden;border:1px solid rgba(255,255,255,0.12);background:#1B1D20;color:#fff;border-radius:.25rem;padding:6px;font-size:12px;transition:height .2s ease}
+        .ccc-prompt-count{width:80px;height:100%;box-sizing:border-box;text-align:center;border:1px solid rgba(255,255,255,0.12);background:#1B1D20;color:#fff;border-radius:.25rem;padding:0 6px;font-size:12px;transition:height .2s ease}
+        .ccc-prompt-mode{width:80px;height:100%;padding:4px;border-radius:.25rem;border:1px solid rgba(255,255,255,0.12);background:#1B1D20;color:#fff;font-size:12px;transition:height .2s ease}
+        .ccc-row-inf,.ccc-row-del{width:40px;height:100%;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.06);color:#fff;border-radius:.25rem;cursor:pointer;transition:filter .15s ease,height .2s ease}
+        .ccc-row-inf:hover,.ccc-row-del:hover{filter:brightness(1.08)}
         /* Agent detail styling */
         .ccc-chip{display:inline-block;padding:2px 6px;border-radius:999px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);font-size:10px;opacity:.95}
         .ccc-chip.ok{border-color:rgba(39,201,63,.45);background:rgba(39,201,63,.15)}
@@ -1382,6 +1377,8 @@
         .ccc-badge.status-ok{border-color:rgba(39,201,63,.45);background:rgba(39,201,63,.15)}
         .ccc-badge.status-warn{border-color:rgba(255,211,110,.45);background:rgba(255,211,110,.15)}
         .ccc-badge.status-err{border-color:rgba(255,95,86,.45);background:rgba(255,95,86,.15)}
+        .ccc-badge.status-info{border-color:rgba(144,164,174,.45);background:rgba(144,164,174,.15)}
+        .ccc-badge.status-alert{border-color:rgba(255,211,110,.45);background:rgba(255,211,110,.18)}
         .ccc-title::after{content:none !important}
         /* Timeline sidebar (docked to the right of the modal, full height) */
         .ccc-timeline{position:absolute;top:0;bottom:0;right:0;left:auto;width:220px;background:rgb(21 22 25 / 61%);border-left:1px dashed rgba(255,255,255,0.12);border-radius:8px;padding:8px 8px 8px 10px;overflow:auto;transition:width .22s ease, padding .22s ease, opacity .18s ease}
@@ -1389,8 +1386,8 @@
         .ccc-tl-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
         .ccc-timeline h4{margin:0;font-size:11px;font-weight:600;opacity:.8;cursor:pointer}
         .ccc-tl-list{list-style:none;margin:0;padding:0}
-        .ccc-tl-item{position:relative;padding-left:16px;margin:8px 0 10px 0;font-size:12px}
-        .ccc-tl-item .ccc-tl-count{display:inline-block;min-width:20px;height:18px;line-height:18px;text-align:center;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.06);font-size:10px;padding:0 6px}
+        .ccc-tl-item{position:relative;padding-left:16px;margin:8px 0 10px 0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .ccc-tl-item .ccc-tl-count{display:inline-block;min-width:20px;height:18px;line-height:18px;text-align:center;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.06);font-size:9px;padding:0 6px;vertical-align:middle;white-space:nowrap}
         .ccc-tl-item::before{content:'';position:absolute;left:0;top:3px;width:8px;height:8px;border-radius:50%;background:#8AB6FF;box-shadow:0 0 8px 0 rgba(47,123,255,.45)}
         .ccc-tl-item:not(:last-child)::after{content:'';position:absolute;left:3px;top:14px;bottom:-8px;border-left:1px dashed rgba(255,255,255,0.18)}
         .ccc-tl-item small{display:block;font-size:10px;opacity:.7;margin-top:2px}
@@ -1464,12 +1461,21 @@
         /* Collapsible generic box (used for Global prefix) */
         .ccc-box{transition:max-height .25s ease, opacity .25s ease, margin .2s ease, padding .2s ease, border-width .2s ease}
         .ccc-box.collapsed{max-height:0;opacity:0;overflow:hidden;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;border-top-width:0}
-        .ccc-btn{padding:6px 10px;border-radius:.25rem;border:none;background:rgba(255,255,255,0.06);color:#fff;cursor:pointer;transition:filter .15s ease;font-size:11px}
+        .ccc-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border-radius:.25rem;border:none;background:rgba(255,255,255,0.06);color:#fff;cursor:pointer;transition:filter .15s ease;font-size:11px;text-transform:uppercase}
         .ccc-btn:hover{filter:brightness(1.06)}
         .ccc-btn.primary{background:linear-gradient(90deg, rgba(72,135,202,.55), rgba(255,120,180,.6));}
+        .ccc-btn.disabled, .ccc-btn[aria-disabled="true"]{opacity:.65;cursor:not-allowed;filter:grayscale(.15) brightness(.95)}
+        .ccc-agents-load-more{margin-top:6px;min-height:28px;padding:4px 10px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(255,255,255,0.05)}
+        .ccc-agents-load-more:hover{background:rgba(255,255,255,0.08)}
         .ccc-link{color:#6ea8ff;text-decoration:underline;}
         .ccc-field{display:flex;flex-direction:column;gap:6px;min-width:180px}
         .ccc-row-wrap{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+        /* Onboarding action rows: push last button to the right and normalize sizes */
+        .ccc-onb-actions{display:flex;gap:8px;align-items:center}
+        .ccc-onb-actions > .ccc-btn:last-child{margin-left:auto}
+        .ccc-onb-actions > .ccc-btn{min-width:220px;height:36px}
+        @keyframes ccc-blink { 0%, 100% { filter:none; box-shadow:none; } 50% { filter:brightness(1.18); box-shadow:0 0 0 3px rgba(110,168,255,.35); } }
+        .ccc-blink{animation:ccc-blink .6s ease-in-out 2}
         /* Onboarding aesthetics */
         .ccc-onb-heading{font-size:12px;font-weight:600;margin:0 0 6px}
         .ccc-onboarding, .ccc-field span, .ccc-toggle-text{font-size:11px}
@@ -1483,7 +1489,7 @@
       </style>
       <div class="ccc-panel">
         <div class="ccc-header">
-          <div class="ccc-title"><img class="ccc-logo" alt="Cursor Auto"/> Cursor Auto</div>
+          <div class="ccc-title"><img class="ccc-logo" alt="Cursor Auto"/><span class="ccc-title-text">Cursor Auto</span><span class="ccc-header-inline-summary" aria-live="polite" aria-hidden="true"></span><span class="ccc-header-summary" aria-live="polite" aria-hidden="true"></span></div>
           <div>
             <button class="ccc-reset" title="Réinitialiser la configuration" aria-label="Réinitialiser la configuration">RESET</button>
             <button class="ccc-minimize" title="Minimize">–</button>
@@ -1500,20 +1506,20 @@
           </div>
           <div class="ccc-onboarding" style="display:none">
             <div class="ccc-onboarding">
-              <div class="ccc-onb-heading">Activer le Mode API</div>
+              <div class="ccc-onb-heading">Enable API Mode</div>
               <div class="ccc-steps">
-                <div class="ccc-step"><span class="ccc-step-num">1</span> Cliquez sur <strong>Get your API key</strong> pour ouvrir le Dashboard Cursor</div>
-                <div class="ccc-step"><span class="ccc-step-num">2</span> Cliquez sur <strong>+ New API Key</strong>, copiez la clé générée.</div>
-                <div class="ccc-step"><span class="ccc-step-num">3</span> Revenez ici pour coller la clé et appuyez sur <strong>Start</strong>.</div>
+                <div class="ccc-step"><span class="ccc-step-num">1</span> Click <strong>GET YOUR API KEY</strong> to open the Cursor dashboard.</div>
+                <div class="ccc-step"><span class="ccc-step-num">2</span> Click <strong>+ NEW API KEY</strong>, then copy the generated key.</div>
+                <div class="ccc-step"><span class="ccc-step-num">3</span> Return here, paste your key and press <strong>START</strong>.</div>
               </div>
               <div class="ccc-onb-actions">
-                <a class="ccc-btn primary" href="https://cursor.com/dashboard?tab=integrations" target="_blank" rel="noopener">Get your API key</a>
+                <a class="ccc-btn primary ccc-api-key-link" href="https://cursor.com/dashboard?tab=integrations" target="_blank" rel="noopener">GET YOUR API KEY</a>
               </div>
             </div>
             <div class="ccc-onboarding" style="margin-top:8px">
               <div class="ccc-onb-actions">
-                <input type="password" class="ccc-input ccc-api-key-input" placeholder="Collez votre Cursor API Key"/>
-                <button class="ccc-btn primary ccc-api-start">Start</button>
+                <input type="password" class="ccc-input ccc-api-key-input" placeholder="Paste your Cursor API Key"/>
+                <button class="ccc-btn primary ccc-api-start">START</button>
               </div>
               <div class="ccc-api-msg" style="font-size:11px;opacity:.8"></div>
             </div>
@@ -1536,18 +1542,12 @@
                   <span style="font-size:12px;opacity:.8">Model</span>
                   <select class="ccc-input ccc-api-model"></select>
                 </label>
-                <label class="ccc-toggle" title="Create a PR automatically">
-                  <input type="checkbox" class="ccc-api-autopr" />
-                  <span class="ccc-toggle-track"><span class="ccc-toggle-thumb"></span></span>
-                  <span class="ccc-toggle-text">Auto-create PR</span>
-                </label>
-                
               </div>
               <div class="ccc-main-msg" style="margin-top:6px;font-size:12px;opacity:.85"></div>
               </div>
             </div>
             <div class="ccc-onboarding ccc-sec-agents" style="margin-top:8px">
-              <div class="ccc-sec-head"><span>Agents</span><span class="ccc-head-summary ccc-head-summary-agents"></span><div class="ccc-sec-actions"><span class="ccc-inline-spinner ccc-agents-loading" style="display:none"></span><button class="ccc-sec-icon ccc-agents-refresh-icon" title="Refresh">⟳</button><button class="ccc-sec-toggle ccc-agents-toggle" title="Collapse">–</button></div></div>
+              <div class="ccc-sec-head"><span>Agents</span><span class="ccc-head-summary ccc-head-summary-agents"></span><div class="ccc-sec-actions"><span class="ccc-inline-spinner ccc-agents-loading" style="display:none"></span><button class="ccc-sec-icon ccc-agents-refresh-icon" title="Refresh">⟳</button><button class="ccc-sec-icon ccc-agents-stopall" title="Stop All">✖</button><button class="ccc-sec-toggle ccc-agents-toggle" title="Collapse">–</button></div></div>
               <div class="ccc-sec-body ccc-agents-body">
               <div class="ccc-row-wrap" style="align-items:center">
                 <label class="ccc-toggle" title="Switch mode">
@@ -1561,6 +1561,7 @@
                 <!-- In create mode, Start will create the agent automatically -->
               </div>
             <ul class="ccc-agents-list" style="list-style:none;margin:8px 0 0;padding:0;max-height:160px;overflow:auto"></ul>
+              <button class="ccc-btn ccc-agents-load-more" style="margin-top:6px;display:none">Load more</button>
               <div class="ccc-agent-detail" style="margin-top:8px;font-size:12px;opacity:.9"></div>
               </div>
             </div>
@@ -1637,9 +1638,9 @@
     try {
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed)) {
-        for (const r of parsed) {
-          if (r && typeof r.text === 'string') rows.push({ text: r.text, count: Number(r.count) || 1, infinite: !!r.infinite });
-        }
+      for (const r of parsed) {
+        if (r && typeof r.text === 'string') rows.push({ text: r.text, count: Number(r.count) || 1, infinite: !!r.infinite, mode: (r.mode === 'code' ? 'code' : 'ask') });
+      }
       }
     } catch {
       const lines = stored.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -1648,8 +1649,10 @@
     const list = root.querySelector('.ccc-prompt-list');
     if (list) {
       list.innerHTML = '';
-      for (const r of rows) addPromptRow(root, r.text, r.count, r.infinite);
-      if (rows.length === 0) addPromptRow(root, '', 1, false);
+      for (const r of rows) {
+        addPromptRow(root, r.text, r.count, r.infinite, (r.mode === 'code' ? 'code' : 'ask'));
+      }
+      if (rows.length === 0) addPromptRow(root, '', 1, false, 'ask');
     }
     const delayEl = root.querySelector('.ccc-delay-input');
     if (delayEl) delayEl.value = String(getNum(STORAGE_KEYS.loopDelayMs, 1000));
@@ -1678,6 +1681,10 @@
       if (el) el.addEventListener('input', (e) => { debounced(); recomputeButtons(root); });
     });
     root.querySelector('.ccc-body').addEventListener('input', (e) => {
+      if (e.target.closest('.ccc-prompt-item')) debounced();
+      if (e.target.closest('.ccc-prompt-item')) recomputeButtons(root);
+    });
+    root.querySelector('.ccc-body').addEventListener('change', (e) => {
       if (e.target.closest('.ccc-prompt-item')) debounced();
       if (e.target.closest('.ccc-prompt-item')) recomputeButtons(root);
     });
@@ -1730,7 +1737,7 @@
       const id = fallbackId || '';
       const name = detail?.name || id;
       const stt = String(detail?.status || '');
-      try { lastAgentName = String(name || ''); lastAgentStatus = stt; lastAgentProject = String(detail?.source?.repository || lastAgentProject || ''); } catch {}
+      try { lastAgentName = String(name || ''); lastAgentStatus = stt; lastAgentProject = String(detail?.source?.repository || lastAgentProject || ''); lastAgentInstructions = String(detail?.instructions || lastAgentInstructions || ''); } catch {}
       const msgs = Array.isArray(convo?.messages) ? convo.messages : (Array.isArray(convo) ? convo : []);
       const count = Array.isArray(msgs) ? msgs.length : 0;
       const last = count > 0 ? msgs[count - 1] : null;
@@ -1754,7 +1761,7 @@
     } catch {}
   }
 
-  function addPromptRow(root, text, count, infinite) {
+  function addPromptRow(root, text, count, infinite, mode = 'ask') {
     const ul = root.querySelector('.ccc-prompt-list');
     if (!ul) return;
     const li = document.createElement('li');
@@ -1762,6 +1769,10 @@
     li.innerHTML = `
       <textarea class="ccc-prompt-input" rows="1" placeholder="Enter a prompt..."></textarea>
       <input type="number" min="1" max="99" step="1" class="ccc-prompt-count" title="Run count (1–99)" />
+      <select class="ccc-prompt-mode" title="Mode">
+        <option value="ask">Ask</option>
+        <option value="code">Code</option>
+      </select>
       <button type="button" class="ccc-row-inf" title="Infinite loop" aria-pressed="false">∞</button>
       <button type="button" class="ccc-row-del" title="Delete">✕</button>
       <input type="checkbox" class="ccc-prompt-inf" style="display:none"/>
@@ -1770,19 +1781,21 @@
     const ta = li.querySelector('.ccc-prompt-input');
     ta.value = text || '';
     li.querySelector('.ccc-prompt-count').value = String(Math.max(1, Math.min(99, Number(count) || 1)));
+    const modeSel = li.querySelector('.ccc-prompt-mode');
+    if (modeSel) modeSel.value = (mode === 'code') ? 'code' : 'ask';
     li.querySelector('.ccc-prompt-inf').checked = !!infinite;
     if (infinite) {
       li.querySelector('.ccc-row-inf').setAttribute('aria-pressed', 'true');
       li.querySelector('.ccc-prompt-count').disabled = true;
     }
-    // Autosize textarea: start at 1 line, grow up to 3
+    // Autosize textarea: start at 1 line, grow up to 6; stretch siblings via CSS height:100%
     const autoSize = (el) => {
       try {
         const cs = window.getComputedStyle(el);
         const lh = parseFloat(cs.lineHeight) || 18;
         const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
         const minH = Math.round(lh + pad);
-        const max = Math.round(lh * 3 + pad);
+        const max = Math.round(lh * 6 + pad);
         el.style.height = 'auto';
         const h = Math.max(minH, Math.min(max, el.scrollHeight));
         el.style.height = h + 'px';
@@ -1803,7 +1816,9 @@
       const text = li.querySelector('.ccc-prompt-input')?.value?.trim() || '';
       const count = Math.max(1, Math.min(99, parseInt(li.querySelector('.ccc-prompt-count')?.value || '1', 10)));
       const infinite = !!li.querySelector('.ccc-prompt-inf')?.checked;
-      if (text) rows.push({ text, count, infinite });
+      const modeEl = li.querySelector('.ccc-prompt-mode');
+      const mode = modeEl && modeEl.value === 'code' ? 'code' : 'ask';
+      if (text) rows.push({ text, count, infinite, mode });
     });
     return rows;
   }
@@ -1942,235 +1957,12 @@
     return `${m}:${String(ss).padStart(2, '0')}`;
   }
 
-  // Determine if agent is currently generating
-  function isGenerating({ submit, chatArea }) {
-    // Signal A: submit disabled
-    const submitDisabled = !!(submit && submit.hasAttribute('disabled'));
-    // Signal B: spinners
-    let spinner = findVisibleSpinner(chatArea || document);
-    // Signal C: input blocked (aria-disabled)
-    const blocked = document.querySelector('[role="textbox"][aria-disabled="true"]');
-    // Signal D: explicit thinking indicator text (e.g., "Thought for 60s")
-    let thinking = false;
-    try {
-      const scope = chatArea || document.body;
-      const thinkNodes = scope.querySelectorAll('span, div');
-      for (const n of thinkNodes) {
-        const t = (n.textContent || '').trim();
-        if (t && /thought\s+for\s+\d+s/i.test(t)) { thinking = true; break; }
-        if (t && /thinking\b/i.test(t)) { thinking = true; break; }
-      }
-    } catch {}
-    // Any signal indicates generating
-    return Boolean(submitDisabled || spinner || blocked || thinking);
-  }
+  // Legacy DOM generation detection removed
 
-  // Wait for generation to complete after a send action (event-driven + fallbacks).
-  async function waitForCompletion({ submit, chatArea }, options = {}) {
-    const {
-      minWaitMs = 1500,
-      hardTimeoutMs = 5 * 60 * 1000,
-      strictMode = false,
-      ultraStrictMode = false,
-      quietWindowMs = 1200,
-      signal,
-      debugUpdater
-    } = options;
+  // Legacy DOM completion wait removed
 
-    const start = performance.now();
-    const countMessages = () => (chatArea ? chatArea.querySelectorAll('[data-message-id], article, li, div[data-kind="message"]').length : 0);
-    const baselineCount = countMessages();
-    let observedNewMessage = false;
-    let lastMutationAt = performance.now();
-    let triedExpandConversation = false;
-    let lastExpandAttemptAt = 0;
-
-    // Observe new messages
-    const target = chatArea || document.body;
-    const mo = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        if (m.type === 'childList' && (m.addedNodes && m.addedNodes.length > 0)) {
-          observedNewMessage = true;
-          try {
-            caLog('MO:childList', {
-              addedNodes: m.addedNodes.length,
-              firstTag: m.addedNodes[0]?.nodeName,
-              ts: Date.now()
-            });
-          } catch {}
-        }
-        lastMutationAt = performance.now();
-        // Character updates within existing nodes should also count as activity
-        if (m.type === 'characterData') {
-          lastMutationAt = performance.now();
-          try { caLog('MO:characterData', { ts: Date.now() }); } catch {}
-        }
-      }
-    });
-    try {
-      mo.observe(target, { childList: true, subtree: true, characterData: true });
-      try { caLog('MO:observe:start', { ts: Date.now() }); } catch {}
-    } catch (e) {
-      // ignore if cannot observe
-    }
-
-    // Wait for generating to start (or timeout quickly)
-    const startTimeoutAt = performance.now() + 5000;
-    while (performance.now() < startTimeoutAt) {
-      if (signal?.aborted) throw new Error('Aborted');
-      if (isGenerating({ submit, chatArea })) break;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-
-    // Poll with events until completion
-    while (true) {
-      if (signal?.aborted) throw new Error('Aborted');
-      const elapsed = performance.now() - start;
-      if (elapsed > hardTimeoutMs) throw new Error('Completion wait timed out');
-
-      const submitDisabled = !!(submit && submit.hasAttribute('disabled'));
-      const spinnerPresent = !!findVisibleSpinner(chatArea || document);
-      const inputBlocked = !!document.querySelector('[role="textbox"][aria-disabled="true"]');
-      // Ensure summary conversation is expanded so details are visible for heuristics
-      if (!triedExpandConversation) {
-        try {
-          const showBtn = Array.from(document.querySelectorAll('button')).find(b => /show\s+conversation/i.test((b.textContent || '')));
-          if (showBtn) {
-            caLog('Expand:show-conversation:click', { ts: Date.now() });
-            clickElement(showBtn);
-            triedExpandConversation = true;
-            await new Promise((r) => setTimeout(r, 200));
-          } else {
-            caLog('Expand:show-conversation:not-found', { ts: Date.now() });
-          }
-        } catch (e) { try { caWarn('Expand:show-conversation:error', e?.message || String(e)); } catch {} }
-      }
-      // Opportunistically expand hidden conversation chunks to improve detection
-      try {
-        const now = Date.now();
-        if (now - lastExpandAttemptAt > 1500) {
-          // Click any visible "X earlier messages" or similar expander once
-          const expanders = Array.from(document.querySelectorAll('button, a')).filter((el) => {
-            const t = (el.textContent || '').trim();
-            return /earlier/i.test(t) && !el.dataset.cccClicked;
-          });
-          if (expanders.length) {
-            caLog('Expand:earlier:click', { count: expanders.length, ts: now });
-            const el = expanders[0];
-            el.dataset.cccClicked = '1';
-            clickElement(el);
-            await new Promise((r) => setTimeout(r, 250));
-          }
-          lastExpandAttemptAt = now;
-        }
-      } catch (e) { try { caWarn('Expand:earlier:error', e?.message || String(e)); } catch {} }
-
-      // Thinking indicator present?
-      let thinkingPresent = false;
-      try {
-        const scope = chatArea || document.body;
-        const thinkNodes = scope.querySelectorAll('span, div');
-        for (const n of thinkNodes) {
-          const t = (n.textContent || '').trim();
-          if (t && /thought\s+for\s+\d+s/i.test(t)) { thinkingPresent = true; break; }
-          if (t && /thinking\b/i.test(t)) { thinkingPresent = true; break; }
-        }
-      } catch {}
-      // Heuristic: detect a finished assistant block that includes "Used apply_patch" and a list (<li>) that follows,
-      // but ensure we are not looking at a previous prompt bubble.
-      let usedApplyWithList = false;
-      try {
-        const scope = chatArea || document.body;
-        const usedSpans = Array.from(scope.querySelectorAll('span')).filter(s => /used\s+apply_patch/i.test((s.textContent||'').trim()));
-        const lastUsed = usedSpans.length ? usedSpans[usedSpans.length - 1] : null;
-        if (lastUsed) {
-          // Find the next user prompt bubble after lastUsed
-          const promptBubbles = Array.from(scope.querySelectorAll('div.relative.w-full.min-w-0.overflow-hidden.mb-2.rounded-lg.border.bg-\\[\\#1B1D21\\].p-2, div[class*="relative"][class*="w-full"][class*="overflow-hidden"][class*="rounded-lg"][class*="bg-[#1B1D21]"][class*="p-2"]'));
-          const nextPromptAfterUsed = promptBubbles.find(pb => (lastUsed.compareDocumentPosition(pb) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-          // Find first <li> after lastUsed
-          const lis = Array.from(scope.querySelectorAll('li'));
-          const firstLiAfterUsed = lis.find(li => (lastUsed.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-          const liBeforeNextPrompt = firstLiAfterUsed && (!nextPromptAfterUsed || (firstLiAfterUsed.compareDocumentPosition(nextPromptAfterUsed) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-          usedApplyWithList = !!(firstLiAfterUsed && liBeforeNextPrompt && !thinkingPresent);
-          try { caLog('Heuristic:usedApplyWithList', { usedApplyWithList, hasLastUsed: !!lastUsed, hasLi: !!firstLiAfterUsed, thinkingPresent, ts: Date.now() }); } catch {}
-        }
-      } catch {}
-      const sidebarGen = currentSelectors.sidebarGeneratingSelector ? !!document.querySelector(currentSelectors.sidebarGeneratingSelector) : null;
-      const sidebarIdle = currentSelectors.sidebarIdleSelector ? !!document.querySelector(currentSelectors.sidebarIdleSelector) : null;
-      const gen = submitDisabled || spinnerPresent || inputBlocked || thinkingPresent || (sidebarGen === true) || (sidebarIdle === false);
-      const msgCount = countMessages();
-      const msgDelta = msgCount - baselineCount;
-      const minWaitSatisfied = elapsed >= minWaitMs;
-      const quietSatisfied = (performance.now() - lastMutationAt) >= quietWindowMs;
-      const lastMutationAgeMs = Math.round(performance.now() - lastMutationAt);
-
-      const signals = {
-        submitEnabled: !submitDisabled,
-        spinnerGone: !spinnerPresent,
-        newMessage: observedNewMessage || msgDelta > 0,
-        inputUnblocked: !inputBlocked,
-        sidebarIdle: sidebarIdle === null ? true : sidebarIdle === true,
-        sidebarNotGenerating: sidebarGen === null ? true : sidebarGen === false,
-        thinkingGone: !thinkingPresent,
-        quiet: quietSatisfied,
-        usedApplyWithList
-      };
-
-      const baseScore = Number(signals.submitEnabled) + Number(signals.spinnerGone) + Number(signals.newMessage);
-      const extendedScore = baseScore + Number(signals.inputUnblocked) + Number(signals.sidebarIdle) + Number(signals.sidebarNotGenerating);
-      const strictSatisfied = baseScore >= 2; // 2/3 of core signals
-      const ultraSatisfied = (baseScore >= 2) && (extendedScore >= 5); // require extra confirmations
-
-      // debug update
-      if (typeof debugUpdater === 'function') {
-        debugUpdater({
-          ts: Date.now(),
-          submitDisabled,
-          spinnerPresent,
-          inputBlocked,
-          thinkingPresent,
-          usedApplyWithList,
-          sidebarGen,
-          sidebarIdle,
-          gen,
-          msgCount,
-          msgDelta,
-          minWaitSatisfied,
-          quietSatisfied,
-          lastMutationAgeMs,
-          baseScore,
-          extendedScore,
-          strictSatisfied,
-          ultraSatisfied,
-          signals
-        });
-      }
-
-      if (!gen && minWaitSatisfied) {
-        const idleOk = (!spinnerPresent && !submitDisabled && !inputBlocked && !thinkingPresent && quietSatisfied);
-        const anyCompletion = signals.newMessage || signals.usedApplyWithList || idleOk;
-        const conditionOk = ultraStrictMode
-          ? (ultraSatisfied && signals.quiet && anyCompletion)
-          : (strictMode ? (strictSatisfied && signals.quiet && anyCompletion) : (signals.quiet && (signals.thinkingGone || signals.usedApplyWithList || idleOk) && anyCompletion));
-        const completionReason = signals.newMessage ? 'newMessage'
-          : (signals.usedApplyWithList ? 'usedApplyWithList'
-          : (idleOk ? 'idleOk' : 'none'));
-        try { caLog('waitForCompletion:evaluate', { ts: Date.now(), gen, minWaitSatisfied, conditionOk, strictMode, ultraStrictMode, baseScore, extendedScore, signals, idleOk, completionReason }); } catch {}
-        if (conditionOk) {
-          // settle
-          await new Promise((r) => setTimeout(r, 300));
-          const stillGen = isGenerating({ submit, chatArea });
-          try { caLog('waitForCompletion:settle-check', { ts: Date.now(), stillGen }); } catch {}
-          if (!stillGen) break;
-        }
-      }
-
-      // Event-driven wait with small idle
-      await new Promise((r) => setTimeout(r, 150));
-    }
-
-    mo.disconnect();
-  }
+  // API-only: legacy DOM completion wait disabled
+  async function waitForCompletion() { return; }
 
   async function runSequence(root, controller) {
     const status = root.querySelector('.ccc-status');
@@ -2200,13 +1992,19 @@
     // simplified controls: no pause/continue/skip
 
     const globalPrefix = root.querySelector('.ccc-global').value.trim();
+    let prefixIncluded = false;
     const rows = collectPromptRows(root);
     caLog('runSequence:queue-build', { globalPrefixLen: globalPrefix.length, rows });
     // Build round-robin schedule: infinite prompts run every cycle; finite prompts run count times then drop
     const schedule = [];
     for (const r of rows) {
       if (!r || !r.text) continue;
-      const entry = { text: r.text, infinite: !!r.infinite, remaining: r.infinite ? Infinity : Math.max(1, Number(r.count) || 1) };
+      const entry = {
+        text: r.text,
+        mode: (r.mode === 'code' ? 'code' : 'ask'),
+        infinite: !!r.infinite,
+        remaining: r.infinite ? Infinity : Math.max(1, Number(r.count) || 1)
+      };
       schedule.push(entry);
     }
     const hasAny = schedule.length > 0;
@@ -2214,6 +2012,7 @@
     if (!hasAny) {
       caWarn('runSequence:empty-queue');
       status.textContent = 'Nothing to run. Please add a prompt.';
+      pushTl('Nothing to run. Add a prompt first.', 'tl-warning');
       startBtn.disabled = false;
       startBtn.classList.remove('spinning');
       if (startLabel) startLabel.textContent = 'Start';
@@ -2233,6 +2032,7 @@
     const existingLock = await storage.getLocal(LOCK_KEY);
     if (existingLock && existingLock.ownerId && (now - (existingLock.timestampMs || 0) < LOCK_TTL_MS) && existingLock.ownerId !== instanceId) {
       status.textContent = 'Locked by another tab. Try again later.';
+      pushTl('Locked by another tab. Try again later.', 'tl-warning');
       startBtn.disabled = false;
       stopBtn.disabled = true;
       return;
@@ -2247,16 +2047,16 @@
 
     async function waitIfPaused() { /* no pause */ }
 
-    async function sendOnePrompt(promptText, index, total) {
+    async function sendOnePrompt(promptText, index, total, mode = 'ask') {
       let finalText = '';
       try {
-        const hasGP = !!(globalPrefix && globalPrefix.trim().length > 0);
-        if (hasGP) {
+        if (!prefixIncluded && globalPrefix) {
           finalText = `General information : ${globalPrefix}\n\nIndication for the next action : ${promptText}`;
+          prefixIncluded = true;
         } else {
           finalText = `Indication for the next action : ${promptText}`;
         }
-        try { caLog('sendOnePrompt:finalTextBuilt', { hasGlobalPrefix: hasGP, promptLen: (promptText||'').length, finalLen: (finalText||'').length }); } catch {}
+        try { caLog('sendOnePrompt:finalTextBuilt', { hasGlobalPrefix: !!globalPrefix, promptLen: (promptText||'').length, gpLen: (globalPrefix||'').length, finalLen: (finalText||'').length, prefixIncluded }); } catch {}
       } catch {
         finalText = promptText;
       }
@@ -2281,33 +2081,43 @@
       // API call instead of DOM interaction
       const token = await getApiKey();
       if (!token) { pushTl('API key missing', 'tl-warning'); return; }
-      // Use selected repo/ref/model/autoPR if available
+      // Use selected repo/ref/model if available
       const repoSel = root.querySelector('.ccc-api-repo');
       const refInput = root.querySelector('.ccc-api-ref');
       const modelSel = root.querySelector('.ccc-api-model');
-      const autoPrCb = root.querySelector('.ccc-api-autopr');
       const runMode = 'existing';
       const repository = repoSel && repoSel.value ? String(repoSel.value) : '';
       const ref = refInput && refInput.value ? String(refInput.value) : 'main';
       const model = modelSel && modelSel.value ? String(modelSel.value) : undefined;
-      const autoCreatePr = !!(autoPrCb && autoPrCb.checked);
       // For first integration: launch a single agent per prompt
       try {
         if (selectedAgentId) {
           // Send as follow-up to selected agent
+          const agentName = lastAgentName || String(selectedAgentId || '');
+          const projLbl = lastAgentProject ? ` [${getRepoTail(lastAgentProject)}]` : '';
+          const modeLabel = mode === 'code' ? 'Code' : 'Ask';
+          logActivity(root, `Sending follow-up → ${agentName}${projLbl} (${modeLabel})`, 'tl-action');
           try {
-            const agentName = lastAgentName || String(selectedAgentId || '');
-            const projLbl = lastAgentProject ? ` [${getRepoTail(lastAgentProject)}]` : '';
-            logActivity(root, `Sending follow-up → ${agentName}${projLbl}`, 'tl-action');
-            try { caLog('followup:post', { id: selectedAgentId, len: (finalText||'').length, variant: 'prompt.text' }); } catch {}
-            await cursorApi(`/v0/agents/${selectedAgentId}/followup`, { method: 'POST', token, body: { prompt: { text: finalText } } });
-          } catch (_) {
-            try { caLog('followup:post', { id: selectedAgentId, len: (finalText||'').length, variant: 'message' }); } catch {}
-            await cursorApi(`/v0/agents/${selectedAgentId}/followup`, { method: 'POST', token, body: { message: finalText } });
+            if (mode === 'code') {
+              await cursorApi(`/v0/agents/${selectedAgentId}/followup`, { method: 'POST', token, body: { prompt: { text: finalText } } });
+            } else {
+              await cursorApi(`/v0/agents/${selectedAgentId}/followup`, { method: 'POST', token, body: { message: finalText } });
+            }
+          } catch (e) {
+            try {
+              if (mode === 'code') {
+                await cursorApi(`/v0/agents/${selectedAgentId}/followup`, { method: 'POST', token, body: { message: finalText } });
+              } else {
+                await cursorApi(`/v0/agents/${selectedAgentId}/followup`, { method: 'POST', token, body: { prompt: { text: finalText } } });
+              }
+            } catch (e2) {
+              pushTl(`API error: ${e2?.message || String(e2)}`, 'tl-error');
+              return;
+            }
           }
           const agentName2 = lastAgentName || String(selectedAgentId || '');
           const projLbl2 = lastAgentProject ? ` [${getRepoTail(lastAgentProject)}]` : '';
-          pushTl(`Follow-up sent → ${agentName2}${projLbl2}`, 'tl-success');
+          pushTl(`Follow-up sent → ${agentName2}${projLbl2} (${modeLabel})`, 'tl-success');
           // Always wait for completion before proceeding
           pushTl('Waiting for agent to finish…', 'tl-wait');
           const startAt = Date.now();
@@ -2389,7 +2199,7 @@
         });
       } catch (e) { caWarn('runtime:setLocal failed (rr)', e); }
 
-      await sendOnePrompt(picked.entry.text, activeIndex, totalActive);
+      await sendOnePrompt(picked.entry.text, activeIndex, totalActive, picked.entry.mode || 'ask');
       // If we're on the last item of this cycle and there are infinite prompts,
       // reset the cycle progress to 0% for the next lap
       if (fill && totalActive > 0 && (activeIndex + 1) === totalActive && schedule.some(s => s.infinite)) {
@@ -2418,6 +2228,7 @@
     if (startLabel) startLabel.textContent = 'Start';
     stopBtn.disabled = true;
     status.textContent = (controller?.signal?.aborted) ? 'Stopped' : 'Finished';
+    pushTl((controller?.signal?.aborted) ? 'Sequence stopped' : 'Sequence finished', (controller?.signal?.aborted) ? 'tl-warning' : 'tl-success');
     if (bar) {
       bar.classList.remove('indeterminate','error');
       bar.classList.add((controller?.signal?.aborted) ? '' : 'success');
@@ -2700,6 +2511,7 @@
         const panel = document.querySelector('.ccc-panel');
         if (panel) {
           panel.style.display = '';
+          panel.classList.remove('ccc-minimized');
           const body = panel.querySelector('.ccc-body');
           if (body) body.style.display = '';
           const min = panel.querySelector('.ccc-minimize');
@@ -2732,6 +2544,10 @@
           } catch {}
         }
         toggle();
+        try {
+          const rootEl = document.getElementById(APP_ID);
+          if (rootEl) refreshHeaderSummary(rootEl);
+        } catch {}
       });
       cccLog('rescue:created');
     } catch {}
@@ -2766,7 +2582,9 @@
       logActivity(root, 'Blocked by environment', 'tl-warning');
       // Open API onboarding/options and highlight the API key field to guide the user
       try { setSectionCollapsedProgrammatic(root, 'api', false); } catch {}
-      try { const el = root.querySelector('.ccc-api-key-input'); if (el) highlightEl(el); } catch {}
+      // Blink GET YOUR API KEY first, then highlight the input field
+      try { const link = root.querySelector('.ccc-api-key-link'); if (link) { link.classList.add('ccc-blink'); setTimeout(() => { try { link.classList.remove('ccc-blink'); } catch {} }, 1200); } } catch {}
+      setTimeout(() => { try { const el = root.querySelector('.ccc-api-key-input'); if (el) highlightEl(el); } catch {} }, 1200);
         try { setSectionCollapsedProgrammatic(root, 'global', true); } catch {}
         try { startBtn.disabled = false; } catch {}
         return;
@@ -2814,22 +2632,25 @@
       try { startBtn.disabled = false; } catch {}
       return;
     }
-    // If create mode, create the agent now using the first prompt as initial instruction
+    // If create mode, create the agent now using the global prefix as instructions and the first prompt as initial message
     if (createMode) {
       try {
         const token = await getApiKey();
         const rows = collectPromptRows(root);
         const firstRow = rows.find(r => r && r.text);
-        if (!firstRow) { status.textContent = 'Add a prompt first.'; try { startBtn.disabled = false; } catch {}; return; }
-        logActivity(root, 'Creating a new agent from first prompt…', 'tl-agent');
+        if (!firstRow) { status.textContent = 'Add a prompt first.'; logActivity(root, 'Create agent blocked: add a prompt first', 'tl-warning'); try { startBtn.disabled = false; } catch {}; return; }
+        logActivity(root, 'Creating a new agent with context…', 'tl-agent');
         const globalPrefix = (root.querySelector('.ccc-global')?.value || '').trim();
-        const initialText = globalPrefix ? `General information : ${globalPrefix}\n\nIndication for the next action : ${firstRow.text}` : `Indication for the next action : ${firstRow.text}`;
+        const instructions = String(globalPrefix || '');
+        const initialText = globalPrefix
+          ? `General information : ${globalPrefix}\n\nIndication for the next action : ${firstRow.text}`
+          : `Indication for the next action : ${firstRow.text}`;
         const repoSel = root.querySelector('.ccc-api-repo');
         const refInput = root.querySelector('.ccc-api-ref');
         const modelSel = root.querySelector('.ccc-api-model');
-        const autoPrCb = root.querySelector('.ccc-api-autopr');
         if (!repoSel || !repoSel.value) {
           status.textContent = 'Select a repository in API Options';
+          logActivity(root, 'Create agent blocked: select a repository', 'tl-warning');
           try { setSectionCollapsedProgrammatic(root, 'api', false); } catch {}
           highlightEl(repoSel);
           try { startBtn.disabled = false; } catch {}
@@ -2838,18 +2659,16 @@
         const repository = repoSel && repoSel.value ? String(repoSel.value) : '';
         const ref = refInput && refInput.value ? String(refInput.value) : 'main';
         const model = modelSel && modelSel.value ? String(modelSel.value) : undefined;
-        const autoCreatePr = !!(autoPrCb && autoPrCb.checked);
-        const base = { name: `CursorAuto – ${new Date().toLocaleString()}`, source: repository ? { repository, ref } : undefined, target: { autoCreatePr }, model };
+        // Create payload per latest API contract: omit name/instructions on POST
+        const base = { source: repository ? { repository, ref } : undefined, model };
         let created;
-        try {
-          created = await cursorApi('/v0/agents', { method: 'POST', token, body: { ...base, prompt: { text: initialText } } });
-        } catch (_) {
-          created = await cursorApi('/v0/agents', { method: 'POST', token, body: { ...base, instructions: initialText } });
-        }
+        created = await cursorApi('/v0/agents', { method: 'POST', token, body: { ...base, prompt: { text: initialText } } });
         selectedAgentId = created?.id || selectedAgentId;
         if (selectedAgentId) {
           logActivity(root, `Agent created → ${selectedAgentId}`, 'tl-agent');
           try { lastAgentStatus = 'CREATING'; lastAgentName = created?.name || ''; if (base?.source?.repository) lastAgentProject = String(base.source.repository); updateHeadSummaries(root); } catch {}
+          // Mark prefix as already included since initial message contains it
+          try { if (globalPrefix) prefixIncluded = true; } catch {}
           try { if (typeof pollWake === 'function') pollWake(); } catch {}
         }
         skipFirstPromptOnce = true; // do not resend the first prompt as follow-up
@@ -2860,6 +2679,26 @@
         return;
       }
     }
+    // Sync agent instructions (context) for existing agent when not in create mode
+    if (!createMode && selectedAgentId) {
+      try {
+        const token = await getApiKey();
+        const desired = (root.querySelector('.ccc-global')?.value || '').trim();
+        const detail = await cursorApi(`/v0/agents/${selectedAgentId}`, { token });
+        const current = String(detail?.instructions || '');
+        if (desired !== current) {
+          await cursorApi(`/v0/agents/${selectedAgentId}`, { method: 'PATCH', token, body: { instructions: desired } });
+          lastAgentInstructions = desired;
+          logActivity(root, 'Agent context updated', 'tl-agent');
+          try { updateHeadSummaries(root); } catch {}
+        } else {
+          lastAgentInstructions = current;
+        }
+      } catch (e) {
+        logActivity(root, `Context update failed: ${e?.message || e}`, 'tl-error');
+      }
+    }
+
     // API-only: no DOM composer or auto-expansion
     running = true;
     currentController = new AbortController();
@@ -2926,12 +2765,14 @@
       status.textContent = 'Locked by another tab';
       startBtn.disabled = true;
       try { caLog('resume:locked-by-other', lock); } catch {}
+      logActivity(root, 'Locked by another tab (resume)', 'tl-warning');
     }
 
     if (runtime && runtime.running && !lockedByOther) {
       try { caLog('resume:state-detected', { index: runtime.index, total: runtime.total }); } catch {}
       // We no longer auto-render a resume UI; user can press Start again.
       status.textContent = 'Previous run detected. Press Start to continue.';
+      logActivity(root, 'Previous run detected. Ready to continue.', 'tl-info');
       // Auto-resume removed in API-only mode
     }
 
@@ -2941,10 +2782,15 @@
       const minimized = (res[STORAGE_KEYS.panelMinimized] === true) || (res[STORAGE_KEYS.panelMinimized] === 'true');
       const bodyEl = root.querySelector('.ccc-body');
       const btn = root.querySelector('.ccc-minimize');
+      const panelEl = root.querySelector('.ccc-panel');
       if (minimized) {
-        bodyEl.style.display = 'none';
+        if (bodyEl) bodyEl.style.display = 'none';
         if (btn) btn.textContent = '+';
+        if (panelEl) panelEl.classList.add('ccc-minimized');
         cccLog('panel minimized on load');
+        refreshHeaderSummary(root);
+      } else {
+        if (panelEl) panelEl.classList.remove('ccc-minimized');
       }
     } catch {}
 
@@ -2974,10 +2820,14 @@
 
   minimizeBtn.addEventListener('click', () => {
     const body = root.querySelector('.ccc-body');
-    const isHidden = body.style.display === 'none';
-    body.style.display = isHidden ? '' : 'none';
-    minimizeBtn.textContent = isHidden ? '–' : '+';
-    try { storage.setSync({ [STORAGE_KEYS.panelMinimized]: String(!isHidden) }); } catch {}
+    const panel = root.querySelector('.ccc-panel');
+    const wasHidden = body.style.display === 'none';
+    const nextHidden = !wasHidden;
+    body.style.display = nextHidden ? 'none' : '';
+    minimizeBtn.textContent = nextHidden ? '+' : '–';
+    if (panel) panel.classList.toggle('ccc-minimized', nextHidden);
+    try { storage.setSync({ [STORAGE_KEYS.panelMinimized]: String(nextHidden) }); } catch {}
+    refreshHeaderSummary(root);
   });
 
   // Reset all settings + API key (header broom icon)

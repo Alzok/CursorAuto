@@ -1,24 +1,22 @@
 {
-  "name": "cursorauto",
-  "version": "0.2.0",
-  "private": "true",
-  "description": "Build scripts for packaging the Chrome extension.",
+  "name": "cursorauto-monorepo",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": [
+    "apps/chrome-extension",
+    "apps/vscode-extension",
+    "apps/web-app/api",
+    "apps/web-app/web",
+    "apps/web-app/worker"
+  ],
   "scripts": {
-    "build": "gulp build",
-    "zip": "gulp zip",
-    "release": "gulp release",
-    "version": "gulp bump"
-  },
-  "devDependencies": {
-    "chalk": "^5.3.0",
-    "del": "^7.1.0",
-    "gulp": "^4.0.2",
-    "gulp-bump": "^3.2.0",
-    "gulp-filter": "^9.0.1",
-    "gulp-if": "^3.0.0",
-    "gulp-json-editor": "^2.5.6",
-    "gulp-plumber": "^1.2.1",
-    "gulp-zip": "^5.1.0",
-    "through2": "^4.0.2"
+    "build:chrome": "npm run -w apps/chrome-extension build",
+    "zip:chrome": "npm run -w apps/chrome-extension zip",
+    "release:chrome": "npm run -w apps/chrome-extension release",
+    "build:vscode": "npm run -w apps/vscode-extension build",
+    "package:vscode": "npm run -w apps/vscode-extension package",
+    "dev:api": "npm run -w apps/web-app/api dev",
+    "dev:web": "npm run -w apps/web-app/web dev",
+    "dev:worker": "npm run -w apps/web-app/worker dev"
   }
 }

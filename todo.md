@@ -1,64 +1,91 @@
-## TODO — Cursor Cruise Control
+# Plan Unifié — CursorAuto (TODO consolidé)
 
-Statut actuel: MVP fonctionnel injecté via `content_script.js` (UI flottante, file de prompts, préfixe global, boucle unitaire, délai, détection multi-signal, persistance locale, panneau déplaçable/minimisable).
+Ce document fusionne les tâches restantes issues de: todo_global.md, todo_api.md et l’ancien todo.md, et inclut des recommandations d’audit.
 
-Référence: [Background Agents — Documentation Cursor](https://docs.cursor.com/en/background-agent)
+Liens utiles:
+- API Cursor Background Agents: https://docs.cursor.com/en/background-agent/api/overview
+- Monorepo: apps/chrome-extension, apps/vscode-extension, apps/web-app
 
-### 1) Robustesse détection d'état (prioritaire)
-- [x] Ajouter un `MutationObserver` sur la zone de chat/`aria-live` pour détecter précisément l’ajout d’un bloc réponse.
-- [x] Détecter l’état via la sidebar "Background Agent" (sélecteurs configurables côté Advanced Selectors) en fallback.
-- [x] Détecter la fin par réactivation du champ (`role="textbox"`) ET du bouton submit + disparition spinner (mode strict et ultra-strict 3/3).
-- [x] Exposer dans l’UI les timeouts (min wait / hard timeout) et un mode "strict"/"ultra-strict".
-- [x] Ajouter un petit tableau de bord Debug (états des capteurs: submit, spinner, messages, sidebar) pour diagnostiquer les faux positifs.
+## Priorités Immédiates (Critiques)
+- [x] VS Code: corriger la base API en `https://api.cursor.com` (actuellement `https://cursor.com`).
+- [x] Packaging Chrome: inclure `LICENSE` dans `apps/chrome-extension/dist` (copie depuis la racine du repo).
+- [x] .gitignore: ignorer tous les `dist/` et `releases/` imbriqués + ignorer `apps/web-app/docker/.env`.
+- [x] Chrome content_script: supprimer code inatteignable dans `isChromeStorageAvailable()` et nettoyage mineur.
+- [x] Web App: fournir `apps/web-app/docker/.env.example` et doc rapide; conserver `env_file: ./docker/.env`.
+- [x] Dist racine: marquer `dist/` à la racine comme obsolète (ne pas l’utiliser); privilégier `apps/chrome-extension/dist`.
 
-### 2) Résilience longue durée / anti-throttle
-- [x] Réduire le polling au profit d’événements (MutationObserver), avec secours par intervalle faible.
-- [x] Reprise après reload: sérialiser l’état en cours (index courant, file restante) et autoriser "Reprendre".
-- [x] Verrou multi-onglets (storage lock) pour s’assurer qu’un seul onglet pilote la séquence à la fois.
-- [x] Stratégie de retry en cas d’échec (backoff, nb max de tentatives par prompt, option "Continuer en cas d’erreur").
+## Extension Chrome (Mode API)
+ - [x] QA permissions et justifications Chrome Web Store (host_permissions limités à `cursor.com`).
+- [x] UI Agents: ajouter bouton « Stop All » (confirmation) connecté au handler existant.
+- [x] UI Agents: pagination « Load more » via `nextCursor`.
+ - [x] Follow-up/Launch: support des pièces jointes (images) pour création et follow-up.
+- [x] Filtres: par statut (RUNNING/FINISHED/ERROR) et recherche par nom.
+- [x] Logs/Privacy: pas de logs de clé API; PRIVACY.md clarifiée; permissions réduites (suppression de `scripting`).
+- [x] Nettoyage: retirer le code DOM legacy non utilisé (réduction de taille, clarté) — transformé en stubs inoffensifs.
 
-### 3) Sélecteurs DOM et compatibilité UI Cursor
-- [x] Centraliser les sélecteurs dans un module avec fallback progressif (id, aria, proximité du champ, heuristiques).
+## Extension VS Code
+ - [x] UI: liste agents sélectionnable.
+ - [x] Validations: désactivation des actions API si clé manquante + message.
+ - [x] Timeline: coalescence simple des messages (×N + horodatage).
+ - [x] Robustesse: messages d’état harmonisés (parité Chrome).
+ - [x] Agents UI: filtre par nom/id (recherche) dans l’UI VS Code.
+ - [x] Build & Publish: `vsce`, publisher réel, icônes, README/CHANGELOG.
+ - [x] VSIX: script `npm run vsix` (vsce requis) + instructions d’installation.
+- [x] Sidebar + Panel: vue disponible dans la barre latérale et dans le panneau bas.
+- [x] Mode switch: ajout d’un sélecteur Live (Cursor)/Background (API) — Live désactivé faute d’API VS Code.
+- [x] Préférence d’emplacement: réglage `cursorauto.preferredViewLocation` (sidebar/panel) avec révélation automatique.
+- [x] Agents: pagination « Load more » dans l’UI VS Code.
+- [x] Backoff: client API avec retry/jitter sur 429 et 5xx.
+- [x] Layout piloté par config + when (cursorauto.layout) et commande `cursorauto.switchLayout`.
+- [x] Retain context: `retainContextWhenHidden: true` sur les vues.
+- [x] Action opportuniste: `Open Cursor AI` si une commande `aichat.*` existe.
+ - [x] Live mode (démo): boutons "Apply Edit" et "Open Terminal" dans la Webview (actions workspace sûres).
+ - [x] UI validation basique: désactiver actions API si `apiKey` vide.
 
-### 4) Persistance & configuration
-- [x] Migrer de `localStorage` vers `chrome.storage.sync` (schéma, versionning, migration one-shot).
-- [ ] Préfixe global: presets multi-profils + bascule rapide.
+## Web App (API/Worker/Web)
+- [x] Auth: endpoints signup/login/refresh/reset/verify (Fastify) + hash (argon2/bcrypt).
+- [x] Données: schéma Postgres + migrations (Prisma/Knex).
+- [x] Fonctionnel: endpoints sequences/prompts/runs/logs; proxy Cursor API par utilisateur.
+- [x] Worker: BullMQ/Agenda (jobs, retries, backoff, CRON), Redis.
+- [ ] UI: Next.js/React (Login, Dashboard, Sequence Builder, Run detail SSE/WS).
+- [ ] Observabilité: health, logs, métriques, rate‑limit, CORS.
+ - [x] Docker: docs + Makefile; variables d’env standardisées (Makefile basique ajouté).
 
-### 5) UX/UI
-- [x] Historique d’exécution (timestamp, prompt envoyé, durée, succès/erreur) + export JSON.
-- [x] Boutons Pause/Reprendre, Passer.
-- [x] Réordonner la file (drag & drop), Effacer.
-- [x] Indicateur de progression (x/y), estimation du temps restant.
-- [x] Position du panneau persistante (écran multiple).
+## Webhooks (Optionnel, Recommandé)
+- [ ] Vérification signature HMAC (X-Webhook-Signature), stockage des évènements, affichage temps réel.
 
-### 6) Intégration "Background Agents" (docs Cursor)
-- [ ] Étudier l’API officielle "Background Agents" pour piloter l’agent sans dépendre du DOM (liste agents, envoi de prompts, statut). Voir doc: [Background Agents](https://docs.cursor.com/en/background-agent) et la page API associée.
-- [ ] Si exploitable via fetch authentifié: ajouter un mode "API" (auth via cookies/token), polling de statut serveur, et exécution fiable hors variations UI.
-- [ ] Aligner les prompts types avec la spec `environment.json` (install/start/terminals) pour accélérer la mise en place côté agent.
-
-### 7) Qualité / Tests
-- [x] Mode "Dry Run" (n’envoie rien, simule la détection) pour valider la config chez l’utilisateur.
-
-### 8) Sécurité & confidentialité
-- [ ] Éviter tout logging de contenu sensible (masquage des secrets, options d’anonymisation de logs).
-- [ ] Disclaimer sur les risques d’auto-exécution (cf. doc Cursor — prompt injection pour background agents).
-- [ ] Respect des permissions minimales (host_permissions, matches), et politique de mise à jour des sélecteurs.
-
-### 9) Packaging & publication
-- [ ] Icônes (`icons/`: 16/32/48/128) et assets.
-- [x] README avec guide d’installation (Load unpacked), usage.
-- [ ] Licence, versioning sémantique, CHANGELOG.
-- [ ] Validation Manifest V3 (warnings Lighthouse/Chrome), privacy policy pour Chrome Web Store.
-
-### 10) Améliorations post-MVP
-- [ ] Planification (horaire), réveil automatique de l’onglet, reprise après crash navigateur.
-- [ ] Intégration à d’autres vues Cursor si nécessaire (ex: liste globale des agents).
+## Housekeeping
+- [x] Supprimer les anciens fichiers TODO (`todo_api.md`, `todo_global.md`).
+- [ ] Harmoniser le nom du projet (« Cursor Auto ») dans les métadonnées (ex: LICENSE) — décision produit.
+ - [x] Supprimer/archiver `dist/` racine obsolète; documenter le répertoire build unique.
 
 ---
 
-### Critères d’acceptation clés (MVP prêt à tourner la nuit)
-- [ ] Enchaîne N prompts sans intervention, même si l’onglet n’est pas au premier plan.
-- [ ] Zéro double-envoi par prompt, détection fiable de fin (3 signaux, min-wait, settle check).
-- [ ] Reprise après refresh (même séquence, même index) et bouton Stop fonctionnel instantanément.
+## Recommandations d’audit intégrées
+- Corriger l’URL API dans VS Code, sinon toutes les requêtes échoueront.
+- Renforcer .gitignore pour éviter de versionner des artefacts build imbriqués.
+- Garantir l’inclusion de la licence dans les artefacts Chrome.
+- Réduire le code mort DOM et le code inatteignable pour clarifier l’architecture API‑first.
+- Ajouter un `.env.example` côté Docker et ignorer `.env` réel.
 
+---
 
+## Avancement (sera coché au fur et à mesure)
+- [x] VS Code: base API corrigée
+- [x] .gitignore renforcé
+- [x] Packaging Chrome: LICENSE incluse
+- [x] content_script: code inatteignable supprimé
+- [x] .env.example ajouté (web-app)
+- [x] Dist racine marqué obsolète (doc)
+- [x] Stop All (UI) ajouté
+- [x] Agents pagination « Load more »
+ - [x] VS Code: UI améliorée + vsce
+- [ ] Web App: Auth + DB + Worker + Web
+
+## Check-up Global (OK/KO) — Résumé actions
+- [x] Supprimer « dist/ » à la racine (obsolète) et s'assurer qu'il n'est plus référencé.
+- [x] Supprimer le fichier `.tmp` à la racine (inutile).
+- [x] VS Code: définir un `publisher` réel et préparer le packaging `vsce` (icônes, README/CHANGELOG).
+ - [x] Chrome: retirer complètement le code DOM legacy du bundle (actuellement stubbé) pour réduire la taille.
+- [x] Chrome: micro‑UI pour le bouton « Load more » (style cohérent avec le reste).
+- [x] Web App: ajouter un README d'usage docker-compose (référence `.env.example`).

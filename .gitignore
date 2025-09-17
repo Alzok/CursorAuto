@@ -2,8 +2,8 @@
 node_modules/
 
 # Build artifacts
-dist/
-releases/
+**/dist/
+**/releases/
 *.zip
 
 # Logs
@@ -28,3 +28,6 @@ Thumbs.db
 
 # Coverage
 coverage/
+
+# Local env files
+apps/web-app/docker/.env

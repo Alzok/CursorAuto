@@ -1,0 +1,14 @@
+{
+  "name": "cursorauto-web",
+  "private": true,
+  "version": "0.0.1",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "fastify": "^4.28.1"
+  }
+}
+

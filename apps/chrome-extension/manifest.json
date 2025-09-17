@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Cursor Auto",
   "description": "Automate prompt sequences on Cursor agents with a simple Start/Stop UI.",
-  "version": "0.2.0",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "version": "0.3.4",
+  "permissions": ["storage"],
   "host_permissions": ["https://cursor.com/*", "https://*.cursor.com/*"],
   "icons": {
     "16": "icons/icon16.png",

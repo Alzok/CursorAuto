@@ -1,0 +1,135 @@
+{
+  "name": "cursorauto-vscode",
+  "displayName": "CursorAuto",
+  "description": "Run CursorAuto prompt sequences from a VS Code sidebar.",
+  "version": "0.0.2",
+  "publisher": "cursorauto",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Alzok/CursorAuto.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:cursorauto.sidebar",
+    "onView:cursorauto.panel",
+    "onCommand:cursorauto.start",
+    "onCommand:cursorauto.stop",
+    "onCommand:cursorauto.reveal",
+    "onCommand:cursorauto.switchLayout",
+    "onCommand:cursorauto.openCursorAI"
+  ],
+  "main": "out/extension.js",
+  "icon": "assets/icon.png",
+  "contributes": {
+    "configuration": {
+      "title": "CursorAuto",
+      "properties": {
+        "cursorauto.preferredViewLocation": {
+          "type": "string",
+          "enum": [
+            "sidebar",
+            "panel"
+          ],
+          "default": "sidebar",
+          "description": "Preferred location to show CursorAuto (sidebar or bottom panel)."
+        },
+        "cursorauto.layout": {
+          "type": "string",
+          "enum": [
+            "sidebar",
+            "panel",
+            "both"
+          ],
+          "default": "sidebar",
+          "description": "Where to show CursorAuto views. Hides views via when-clauses."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "cursorauto.start",
+        "title": "CursorAuto: Start"
+      },
+      {
+        "command": "cursorauto.stop",
+        "title": "CursorAuto: Stop"
+      },
+      {
+        "command": "cursorauto.reveal",
+        "title": "CursorAuto: Reveal Sidebar"
+      },
+      {
+        "command": "cursorauto.switchLayout",
+        "title": "CursorAuto: Switch Layout"
+      },
+      {
+        "command": "cursorauto.openCursorAI",
+        "title": "CursorAuto: Open Cursor AI"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cursorauto",
+          "title": "CursorAuto",
+          "icon": "assets/icon.png"
+        }
+      ],
+      "panel": [
+        {
+          "id": "cursorauto-bottom",
+          "title": "CursorAuto",
+          "icon": "assets/icon.png"
+        }
+      ]
+    },
+    "views": {
+      "cursorauto": [
+        {
+          "id": "cursorauto.sidebar",
+          "name": "CursorAuto",
+          "when": "config.cursorauto.layout == 'sidebar' || config.cursorauto.layout == 'both'"
+        }
+      ],
+      "cursorauto-bottom": [
+        {
+          "id": "cursorauto.panel",
+          "name": "CursorAuto",
+          "when": "config.cursorauto.layout == 'panel' || config.cursorauto.layout == 'both'"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "cursorauto.switchLayout",
+          "when": "view == cursorauto.sidebar || view == cursorauto.panel",
+          "group": "navigation@9"
+        },
+        {
+          "command": "cursorauto.openCursorAI",
+          "when": "view == cursorauto.sidebar || view == cursorauto.panel",
+          "group": "navigation@99"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "clean": "node ./scripts/build.js --clean",
+    "compile": "node ./scripts/build.js",
+    "build": "node ./scripts/build.js --minify",
+    "dev": "npm run compile && echo 'Open VS Code to debug the extension'",
+    "package": "node ./scripts/build.js --minify --package",
+    "vsix": "npm run package"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.21.5"
+  }
+}
